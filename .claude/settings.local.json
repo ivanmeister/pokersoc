@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(mv readme.md README.md.bak)",
+      "Bash(npx create-next-app@latest . --typescript --tailwind --app --no-src-dir --eslint --import-alias \"@/*\" --yes)",
+      "Read(//Users/ivanmeister/Desktop/**)",
+      "Bash(npx create-next-app@latest pokersoc-app --typescript --tailwind --app --no-src-dir --eslint --import-alias \"@/*\" --yes)",
+      "Bash(npm install:*)"
+    ]
+  }
+}
