@@ -106,11 +106,11 @@ export default async function FeedPage() {
   const isAdmin = profile.role === 'admin'
 
   return (
-    <div className="min-h-full bg-gray-50 p-4 md:p-8">
+    <div className="min-h-full bg-gray-50 p-3 md:p-8">
       <div className="mx-auto max-w-2xl">
-        <div className="mb-6">
-          <h1 className="text-3xl font-bold text-gray-900 tracking-tight">Feed</h1>
-          <p className="mt-1 text-gray-500">What&apos;s happening in the society</p>
+        <div className="mb-4 md:mb-6">
+          <h1 className="text-2xl md:text-3xl font-bold text-gray-900 tracking-tight">Feed</h1>
+          <p className="mt-1 text-gray-500 text-sm md:text-base">What&apos;s happening in the society</p>
         </div>
 
         <div className="space-y-4">

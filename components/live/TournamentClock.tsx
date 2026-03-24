@@ -71,7 +71,7 @@ export function TournamentClock({ state, durationMinutes, compact = false, isBre
   }
 
   return (
-    <div className={`font-mono font-bold tabular-nums leading-none text-center text-8xl md:text-[10rem] lg:text-[12rem] ${colorClass}`}>
+    <div className={`font-mono font-bold tabular-nums leading-none text-center text-[5rem] sm:text-8xl md:text-[10rem] lg:text-[12rem] ${colorClass}`}>
       {isTimesUp ? 'TIME!' : formatTime(displaySeconds)}
     </div>
   )

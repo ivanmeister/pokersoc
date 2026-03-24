@@ -41,16 +41,22 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
 
   return (
     <AuthProvider initialUser={user} initialProfile={profile}>
-      <div className="flex h-screen bg-gray-50 overflow-hidden">
+      {/*
+        Layout strategy:
+        - Mobile: natural document scroll (no overflow-hidden trap) so iOS
+          keyboard does not break scroll. Header is sticky so it stays visible.
+        - Desktop (md+): fixed-height sidebar + overflow-y-auto content pane.
+      */}
+      <div className="flex min-h-[100dvh] md:h-screen md:overflow-hidden bg-gray-50">
         {/* ── Desktop sidebar (fixed, hidden on mobile) ── */}
         <aside className="hidden md:flex md:shrink-0">
           <Sidebar username={username} role={role} liveTournament={liveTournament} />
         </aside>
 
         {/* ── Right side: mobile top bar + main content ── */}
-        <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
-          {/* Mobile top bar */}
-          <header className="flex md:hidden items-center gap-3 h-14 px-4 bg-white border-b border-gray-200 shrink-0">
+        <div className="flex flex-1 flex-col min-w-0 md:overflow-hidden">
+          {/* Mobile top bar — sticky so it floats above scroll */}
+          <header className="flex md:hidden items-center gap-3 h-14 px-4 bg-white border-b border-gray-200 shrink-0 sticky top-0 z-20">
             <MobileNav username={username} role={role} liveTournament={liveTournament} />
 
             <div className="flex items-center gap-2">
@@ -60,7 +66,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           </header>
 
           {/* Main scrollable content */}
-          <main className="flex-1 overflow-y-auto">
+          <main className="flex-1 md:overflow-y-auto">
             {children}
           </main>
         </div>

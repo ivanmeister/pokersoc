@@ -81,8 +81,8 @@ export default function MemberTable({ members: initialMembers, currentUserId }: 
 
   return (
     <div className="space-y-4">
-      {/* Search */}
-      <div className="relative max-w-xs">
+      {/* Search — full width on mobile */}
+      <div className="relative w-full sm:max-w-xs">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500 pointer-events-none" />
         <Input
           value={search}

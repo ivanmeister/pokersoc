@@ -41,11 +41,11 @@ export function StatsBar({ playersRemaining, totalEntries, avgStack, rebuys, nex
 
 function StatBlock({ label, value, highlight }: { label: string; value: string; highlight?: boolean }) {
   return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-1 bg-slate-900 px-4 py-5">
-      <span className={`text-3xl md:text-5xl font-mono font-bold tabular-nums ${highlight ? 'text-purple-400' : 'text-white'}`}>
+    <div className="flex-1 flex flex-col items-center justify-center gap-0.5 bg-slate-900 px-2 py-3 md:px-4 md:py-5">
+      <span className={`text-xl sm:text-3xl md:text-5xl font-mono font-bold tabular-nums ${highlight ? 'text-purple-400' : 'text-white'}`}>
         {value}
       </span>
-      <span className="text-xs md:text-sm uppercase tracking-widest text-slate-500 text-center">
+      <span className="text-[10px] sm:text-xs md:text-sm uppercase tracking-widest text-slate-500 text-center leading-tight">
         {label}
       </span>
     </div>

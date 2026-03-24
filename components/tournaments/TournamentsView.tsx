@@ -45,9 +45,9 @@ export function TournamentsView({ upcoming, live, completed, all, registrationCo
   return (
     <div className="space-y-6">
       {/* Tab bar + view toggle */}
-      <div className="flex items-center justify-between gap-4 flex-wrap">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
         {/* Tabs */}
-        <div className="flex items-center gap-1 bg-gray-100 rounded-lg p-1">
+        <div className="flex items-center gap-0.5 bg-gray-100 rounded-lg p-1 flex-1 sm:flex-none">
           {TABS.map(({ value, label }) => {
             const count = tabTournaments[value].length
             const isActive = tab === value
@@ -55,7 +55,7 @@ export function TournamentsView({ upcoming, live, completed, all, registrationCo
               <button
                 key={value}
                 onClick={() => setTab(value)}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                className={`flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs sm:text-sm font-medium transition-colors flex-1 sm:flex-none justify-center sm:justify-start ${
                   isActive ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-700'
                 }`}
               >

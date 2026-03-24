@@ -138,7 +138,7 @@ export function LiveTournamentPage({ tournament, initialState, blinds }: Props) 
   return (
     <div className="min-h-screen bg-[#060d1a] text-white flex flex-col overflow-hidden select-none">
       {/* Top bar */}
-      <header className="flex items-center justify-between px-6 md:px-10 pt-6 pb-2 shrink-0">
+      <header className="flex items-center justify-between px-4 md:px-10 pt-3 pb-1 md:pt-6 md:pb-2 shrink-0">
         <div className="flex items-center gap-3">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-3 py-1 text-xs font-bold uppercase tracking-widest">
             <span className="inline-block h-2 w-2 rounded-full bg-white animate-pulse" />
@@ -155,18 +155,18 @@ export function LiveTournamentPage({ tournament, initialState, blinds }: Props) 
             </span>
           )}
         </div>
-        <h1 className="text-lg md:text-2xl font-bold text-white tracking-tight text-center flex-1 px-4 truncate">
+        <h1 className="text-base md:text-2xl font-bold text-white tracking-tight text-center flex-1 px-2 truncate">
           {tournament.title}
         </h1>
         {/* Total prize pool top-right */}
         {prizePool && prizePool > 0 ? (
           <div className="text-right shrink-0">
-            <div className="text-xs uppercase tracking-widest text-slate-500 mb-0.5">Prize Pool</div>
-            <div className="text-xl font-bold text-emerald-400">{formatCurrency(prizePool)}</div>
-            {placesPaid && <div className="text-xs text-slate-500">{placesPaid} place{placesPaid > 1 ? 's' : ''} paid</div>}
+            <div className="text-[10px] md:text-xs uppercase tracking-widest text-slate-500 mb-0.5">Prize Pool</div>
+            <div className="text-base md:text-xl font-bold text-emerald-400">{formatCurrency(prizePool)}</div>
+            {placesPaid && <div className="text-[10px] md:text-xs text-slate-500">{placesPaid} place{placesPaid > 1 ? 's' : ''} paid</div>}
           </div>
         ) : (
-          <div className="w-20" />
+          <div className="w-12 md:w-20" />
         )}
       </header>
 
@@ -211,14 +211,14 @@ export function LiveTournamentPage({ tournament, initialState, blinds }: Props) 
       </div>
 
       {/* Bottom stats */}
-      <footer className="shrink-0 px-6 md:px-10 pb-8 pt-4 space-y-3">
+      <footer className="shrink-0 px-3 md:px-10 pb-3 pt-2 md:pb-8 md:pt-4 space-y-2 md:space-y-3">
         {nextPaidInfo && (
-          <div className={`flex items-center justify-center gap-3 rounded-xl border px-5 py-2.5 ${nextPaidInfo.bgColor}`}>
-            <span className={`text-sm font-bold uppercase tracking-widest ${nextPaidInfo.color}`}>
+          <div className={`flex items-center justify-center gap-2 md:gap-3 rounded-xl border px-3 py-2 md:px-5 md:py-2.5 flex-wrap ${nextPaidInfo.bgColor}`}>
+            <span className={`text-xs md:text-sm font-bold uppercase tracking-widest ${nextPaidInfo.color}`}>
               {nextPaidInfo.label}
             </span>
-            <span className="text-slate-500">·</span>
-            <span className="text-sm text-slate-300">{nextPaidInfo.sublabel}</span>
+            <span className="text-slate-500 hidden sm:inline">·</span>
+            <span className="text-xs md:text-sm text-slate-300">{nextPaidInfo.sublabel}</span>
           </div>
         )}
         <StatsBar
