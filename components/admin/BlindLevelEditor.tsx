@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { toast } from 'sonner'
 import type { BlindStructure } from '@/lib/database.types'
 import { Button } from '@/components/ui/button'
@@ -29,6 +29,7 @@ interface SavedTemplate {
 }
 
 const TEMPLATES_KEY = 'pokersoc_blind_templates'
+const PENDING_BLIND_KEY = 'pokersoc_pending_blind_template'
 
 function loadTemplates(): SavedTemplate[] {
   try {
@@ -66,6 +67,24 @@ export function BlindLevelEditor({ tournamentId, initialBlinds }: Props) {
       is_break: b.is_break ?? false,
     }))
   )
+  // Auto-load pending blind template from tournament template creation
+  useEffect(() => {
+    if (blinds.length > 0) return
+    try {
+      const raw = localStorage.getItem(PENDING_BLIND_KEY)
+      if (!raw) return
+      const levels = JSON.parse(raw) as Omit<EditableBlind, 'id'>[]
+      if (Array.isArray(levels) && levels.length > 0) {
+        setBlinds(levels.map((l) => ({ ...l })))
+        localStorage.removeItem(PENDING_BLIND_KEY)
+        toast.success('Blind structure loaded from template')
+      }
+    } catch {
+      // ignore
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
   const [saving, setSaving] = useState(false)
   const [showTemplates, setShowTemplates] = useState(false)
   const [templates, setTemplates] = useState<SavedTemplate[]>(() => {

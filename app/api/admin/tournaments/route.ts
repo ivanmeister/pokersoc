@@ -71,6 +71,46 @@ export async function POST(request: NextRequest) {
   }
 }
 
+export async function DELETE(request: NextRequest) {
+  try {
+    const supabase = await createClient()
+    const user = await assertAdmin(supabase)
+
+    if (!user) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+    }
+
+    const body = await request.json()
+    const { id } = body
+
+    if (!id || typeof id !== 'string') {
+      return NextResponse.json({ error: 'id is required' }, { status: 400 })
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const tournamentsTable = (supabase as any).from('tournaments')
+    const { data: existing } = await tournamentsTable.select('status').eq('id', id).single()
+
+    if (!existing) {
+      return NextResponse.json({ error: 'Tournament not found' }, { status: 404 })
+    }
+
+    if (existing.status === 'live') {
+      return NextResponse.json({ error: 'Cannot delete a live tournament' }, { status: 409 })
+    }
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error: deleteError } = await (supabase as any).from('tournaments').delete().eq('id', id)
+
+    if (deleteError) throw deleteError
+
+    return NextResponse.json({ success: true })
+  } catch (error) {
+    console.error('DELETE /api/admin/tournaments error:', error)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+  }
+}
+
 export async function PATCH(request: NextRequest) {
   try {
     const supabase = await createClient()
