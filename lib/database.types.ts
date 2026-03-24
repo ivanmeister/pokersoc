@@ -113,7 +113,7 @@ export interface Database {
           final_position: number | null
           chips_at_bust: number | null
           prize: number
-          points_earned: number
+          points_earned: number // numeric — supports 0.25 increments from streak bonuses
           created_at: string
         }
         Insert: {
@@ -123,13 +123,13 @@ export interface Database {
           final_position?: number | null
           chips_at_bust?: number | null
           prize?: number
-          points_earned?: number
+          points_earned?: number // numeric
         }
         Update: {
           final_position?: number | null
           chips_at_bust?: number | null
           prize?: number
-          points_earned?: number
+          points_earned?: number // numeric
         }
       }
       blind_structures: {

@@ -16,12 +16,14 @@ import type { Post, Profile, Comment } from '@/lib/database.types'
 
 type PostWithProfile = Post & { profiles: Profile }
 
+type CommentWithProfile = Comment & { profiles: Profile }
+
 interface PostCardProps {
   post: PostWithProfile
   userId: string
   isAdmin: boolean
   initialReactions: { emoji: string; count: number; userReacted: boolean }[]
-  initialComments: Comment[]
+  initialComments: CommentWithProfile[]
   onDelete?: (postId: string) => void
 }
 
@@ -220,7 +222,7 @@ export default function PostCard({
             parentType="post"
             parentId={post.id}
             userId={userId}
-            initialComments={initialComments as Parameters<typeof TournamentComments>[0]['initialComments']}
+            initialComments={initialComments}
           />
         )}
       </CardContent>

@@ -7,10 +7,12 @@ import { toast } from 'sonner'
 import PostCard from './PostCard'
 import type { Post, Profile, Comment } from '@/lib/database.types'
 
+type CommentWithProfile = Comment & { profiles: Profile }
+
 type PostWithDetails = Post & {
   profiles: Profile
   reactions: { emoji: string; count: number; userReacted: boolean }[]
-  comments: Comment[]
+  comments: CommentWithProfile[]
   tags?: string[]
 }
 

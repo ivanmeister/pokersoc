@@ -12,7 +12,7 @@ export const metadata = {
 export type PostWithDetails = Post & {
   profiles: Profile
   reactions: { emoji: string; count: number; userReacted: boolean }[]
-  comments: Comment[]
+  comments: (Comment & { profiles: Profile })[]
 }
 
 export default async function FeedPage() {
@@ -81,12 +81,15 @@ export default async function FeedPage() {
 
     const { data: commentsData } = await supabase
       .from('comments')
-      .select('*')
+      .select('*, profiles(*)')
       .eq('parent_type', 'post')
       .in('parent_id', postIds)
       .order('created_at', { ascending: true })
 
-    const comments = (commentsData ?? []) as Comment[]
+    const comments = (commentsData ?? []).map((c: Record<string, unknown>) => ({
+      ...c,
+      profiles: Array.isArray(c.profiles) ? c.profiles[0] : c.profiles,
+    })) as (Comment & { profiles: Profile })[]
 
     for (const comment of comments) {
       if (!commentsMap[comment.parent_id]) {

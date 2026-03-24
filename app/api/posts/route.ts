@@ -45,6 +45,7 @@ export async function GET(request: NextRequest) {
 
     const reactionsMap: Record<string, { emoji: string; count: number; userReacted: boolean }[]> = {}
     const commentsCountMap: Record<string, number> = {}
+    const commentsFullMap: Record<string, (Comment & { profiles: Profile })[]> = {}
 
     if (postIds.length > 0) {
       const { data: reactionsData } = await supabase
@@ -74,14 +75,20 @@ export async function GET(request: NextRequest) {
 
       const { data: commentsData } = await supabase
         .from('comments')
-        .select('parent_id')
+        .select('*, profiles(*)')
         .eq('parent_type', 'post')
         .in('parent_id', postIds)
+        .order('created_at', { ascending: true })
 
-      const comments = (commentsData ?? []) as Pick<Comment, 'parent_id'>[]
+      const comments = (commentsData ?? []).map((c: Record<string, unknown>) => ({
+        ...c,
+        profiles: Array.isArray(c.profiles) ? c.profiles[0] : c.profiles,
+      })) as (Comment & { profiles: Profile; parent_id: string })[]
 
       for (const row of comments) {
         commentsCountMap[row.parent_id] = (commentsCountMap[row.parent_id] ?? 0) + 1
+        if (!commentsFullMap[row.parent_id]) commentsFullMap[row.parent_id] = []
+        commentsFullMap[row.parent_id].push(row)
       }
     }
 
@@ -89,7 +96,7 @@ export async function GET(request: NextRequest) {
       ...post,
       profiles: Array.isArray(post.profiles) ? post.profiles[0] : post.profiles,
       reactions: reactionsMap[post.id] ?? [],
-      comments: [],
+      comments: commentsFullMap[post.id] ?? [],
       commentsCount: commentsCountMap[post.id] ?? 0,
     }))
 
