@@ -19,13 +19,15 @@ import {
   Plus,
   Minus,
   Clock,
-  Users,
-  Layers,
-  Hash,
   Trophy,
   RefreshCw,
   ChevronDown,
   ChevronUp,
+  RotateCcw,
+  Timer,
+  Pencil,
+  X,
+  Check,
 } from 'lucide-react'
 
 interface Participant {
@@ -42,9 +44,25 @@ interface Props {
   participants: Participant[]
 }
 
-type Action = 'pause' | 'resume' | 'next_level' | 'prev_level' | 'add_time' | 'sub_time' | 'set_time' | 'add_rebuy'
+type Action = 'pause' | 'resume' | 'next_level' | 'prev_level' | 'add_time' | 'sub_time' | 'set_time' | 'add_rebuy' | 'reset_level'
+type StatField = 'players_remaining' | 'total_entries' | 'late_entries'
 
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th', '10th']
+
+const ON_TIME_STACK = 27500   // first entry, arrived by 6:30pm
+const LATE_STACK = 25000      // first entry, arrived after 6:30pm
+const REBUY_STACK = 25000     // always
+
+function computeTotalChips(totalEntries: number, rebuys: number, lateEntries: number): number {
+  const onTime = Math.max(0, totalEntries - rebuys - lateEntries)
+  return (onTime * ON_TIME_STACK) + (lateEntries * LATE_STACK) + (rebuys * REBUY_STACK)
+}
+
+function formatChips(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(2)}M`
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`
+  return value.toLocaleString()
+}
 
 export function AdminControlPanel({ tournament, initialState, blinds: initialBlinds, participants }: Props) {
   const [state, setState] = useState<LiveTournamentState>(initialState)
@@ -54,19 +72,20 @@ export function AdminControlPanel({ tournament, initialState, blinds: initialBli
   const [rebuyingId, setRebuyingId] = useState<string | null>(null)
   const [showBlindEditor, setShowBlindEditor] = useState(false)
 
-  // Manual stat fields
-  const [manualSeconds, setManualSeconds] = useState('')
-  const [playersInput, setPlayersInput] = useState(String(initialState.players_remaining))
-  const [chipsInput, setChipsInput] = useState(String(initialState.total_chips))
-  const [entriesInput, setEntriesInput] = useState(String(initialState.total_entries))
+  // Edit mode — one field at a time
+  const [editField, setEditField] = useState<StatField | null>(null)
+  const [editValue, setEditValue] = useState('')
 
-  // Prize pool: derived from live state (updates immediately on rebuy via state subscription)
+  // Clock set-time
+  const [manualSeconds, setManualSeconds] = useState('')
+
+  // Prize pool
   const [prizePoolOverride, setPrizePoolOverride] = useState('')
   const autoPrizePool = tournament.buy_in > 0 && state.total_entries > 0
     ? state.total_entries * tournament.buy_in
     : (tournamentData.prize_pool ?? null)
 
-  // Prize places: array of per-place prize amounts
+  // Prize places
   const initialPrizePlaces = (tournament.prize_places ?? []) as number[]
   const initialPlacesPaid = tournament.places_paid ?? initialPrizePlaces.length
   const [placesPaid, setPlacesPaid] = useState(initialPlacesPaid > 0 ? initialPlacesPaid : 3)
@@ -76,14 +95,7 @@ export function AdminControlPanel({ tournament, initialState, blinds: initialBli
     return arr
   })
 
-  // Sync stat inputs on realtime
-  useEffect(() => {
-    setPlayersInput(String(state.players_remaining))
-    setChipsInput(String(state.total_chips))
-    setEntriesInput(String(state.total_entries))
-  }, [state.players_remaining, state.total_chips, state.total_entries])
-
-  // Realtime subscriptions — live state + tournament (for prize pool updates)
+  // Realtime subscriptions
   useEffect(() => {
     const supabase = createClient()
     const stateChannel = supabase
@@ -125,6 +137,9 @@ export function AdminControlPanel({ tournament, initialState, blinds: initialBli
       if (!res.ok) {
         const err = await res.json().catch(() => ({}))
         toast.error(err.error ?? `Action "${action}" failed`)
+      } else {
+        const data = await res.json()
+        if (data.liveState) setState(data.liveState)
       }
     } catch {
       toast.error('Network error')
@@ -145,6 +160,8 @@ export function AdminControlPanel({ tournament, initialState, blinds: initialBli
         const err = await res.json().catch(() => ({}))
         toast.error(err.error ?? 'Failed to add rebuy')
       } else {
+        const data = await res.json()
+        if (data.liveState) setState(data.liveState)
         toast.success(`Rebuy added for ${participant.display_name ?? participant.username}`)
       }
     } catch {
@@ -165,31 +182,69 @@ export function AdminControlPanel({ tournament, initialState, blinds: initialBli
         body: JSON.stringify({ tournament_id: tournament.id, action: 'set_time', remaining_seconds: seconds }),
       })
       if (!res.ok) { const err = await res.json().catch(() => ({})); toast.error(err.error ?? 'Failed') }
-      else { toast.success('Time updated'); setManualSeconds('') }
+      else {
+        const data = await res.json()
+        if (data.liveState) setState(data.liveState)
+        toast.success('Time updated'); setManualSeconds('')
+      }
     } catch { toast.error('Network error') }
     finally { setLoading(null) }
   }
 
-  async function handleStatUpdate(field: 'players_remaining' | 'total_chips' | 'total_entries', rawValue: string) {
-    const value = parseInt(rawValue, 10)
-    if (isNaN(value) || value < 0) { toast.error('Enter a valid number'); return }
-    setLoading(field)
+  // Patch one or more stat fields, auto-computing chips when entries change
+  async function patchStats(updates: Record<string, number>) {
+    const loadKey = Object.keys(updates).join('_')
+    setLoading(loadKey)
     try {
       const res = await fetch('/api/admin/live-state', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tournament_id: tournament.id, [field]: value }),
+        body: JSON.stringify({ tournament_id: tournament.id, ...updates }),
       })
       if (!res.ok) { const err = await res.json().catch(() => ({})); toast.error(err.error ?? 'Update failed') }
-      else toast.success('Updated')
+      else {
+        const data = await res.json()
+        if (data.liveState) setState(data.liveState)
+        toast.success('Updated')
+      }
     } catch { toast.error('Network error') }
     finally { setLoading(null) }
+  }
+
+  function handleQuickAdjust(field: StatField, delta: number) {
+    const currentVal =
+      field === 'players_remaining' ? state.players_remaining
+      : field === 'total_entries' ? state.total_entries
+      : lateEntries
+    const newVal = Math.max(0, currentVal + delta)
+    if (newVal === currentVal) return
+
+    const updates: Record<string, number> = { [field]: newVal }
+    if (field === 'total_entries') {
+      updates.total_chips = computeTotalChips(newVal, rebuys, lateEntries)
+    } else if (field === 'late_entries') {
+      updates.total_chips = computeTotalChips(state.total_entries, rebuys, newVal)
+    }
+    patchStats(updates)
+  }
+
+  async function handleSaveEdit() {
+    if (!editField) return
+    const value = parseInt(editValue, 10)
+    if (isNaN(value) || value < 0) { toast.error('Enter a valid number'); return }
+    const updates: Record<string, number> = { [editField]: value }
+    if (editField === 'total_entries') {
+      updates.total_chips = computeTotalChips(value, rebuys, lateEntries)
+    } else if (editField === 'late_entries') {
+      updates.total_chips = computeTotalChips(state.total_entries, rebuys, value)
+    }
+    await patchStats(updates)
+    setEditField(null)
   }
 
   async function handleSavePrizes() {
     if (prizeAmounts.some((a) => isNaN(a) || a < 0)) { toast.error('All prize amounts must be valid numbers'); return }
     const perPlaceSum = prizeAmounts.reduce((s, a) => s + (a || 0), 0)
-    // Use manual override if set, otherwise use per-place sum (or existing auto pool)
     let finalPool = perPlaceSum
     if (prizePoolOverride !== '') {
       const overrideVal = parseFloat(prizePoolOverride)
@@ -247,8 +302,12 @@ export function AdminControlPanel({ tournament, initialState, blinds: initialBli
   const currentBlind = blinds.find((b) => b.level_number === state.current_level)
   const isBreak = currentBlind?.is_break ?? false
   const isPaused = state.is_paused
-  const isLoading = (key: string) => loading === key
-  const rebuys = (state as Record<string, unknown>).rebuys as number ?? 0
+  const isLoading = (key: string) => loading === key || loading?.includes(key)
+  const rebuys = state.rebuys ?? 0
+  const lateEntries = state.late_entries ?? 0
+  const onTimeEntries = Math.max(0, state.total_entries - rebuys - lateEntries)
+  const totalChips = computeTotalChips(state.total_entries, rebuys, lateEntries)
+  const avgStack = state.players_remaining > 0 ? Math.round(totalChips / state.players_remaining) : 0
   const totalPrize = prizeAmounts.reduce((s, a) => s + (a || 0), 0)
 
   return (
@@ -305,17 +364,22 @@ export function AdminControlPanel({ tournament, initialState, blinds: initialBli
             Next Level <SkipForward className="h-5 w-5" />
           </Button>
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-3">
           <Button variant="outline" size="lg" className="border-gray-300 text-gray-700 hover:bg-gray-100 font-semibold gap-2" onClick={() => callAction('sub_time')} disabled={isLoading('sub_time')}>
             <Minus className="h-4 w-4" /> &minus;5 min
           </Button>
           <Button variant="outline" size="lg" className="border-gray-300 text-gray-700 hover:bg-gray-100 font-semibold gap-2" onClick={() => callAction('add_time')} disabled={isLoading('add_time')}>
             <Plus className="h-4 w-4" /> +5 min
           </Button>
+          <Button variant="outline" size="lg" className="border-orange-300 text-orange-700 hover:bg-orange-50 font-semibold gap-2" onClick={() => callAction('reset_level')} disabled={isLoading('reset_level')} title="Reset clock to full level duration">
+            <RotateCcw className="h-4 w-4" /> Reset
+          </Button>
         </div>
         <div className="flex gap-2 items-end">
           <div className="flex-1 space-y-1.5">
-            <Label className="text-gray-500 text-xs uppercase tracking-widest">Set Remaining (seconds)</Label>
+            <Label className="text-gray-500 text-xs uppercase tracking-widest flex items-center gap-1.5">
+              <Timer className="h-3 w-3" /> Set Remaining (seconds)
+            </Label>
             <Input type="number" min="0" placeholder="e.g. 300" value={manualSeconds} onChange={(e) => setManualSeconds(e.target.value)} className="bg-white border-gray-300 text-gray-900" />
           </div>
           <Button variant="outline" className="border-gray-300 text-gray-700 hover:bg-gray-100 gap-2 shrink-0" onClick={handleSetTime} disabled={isLoading('set_time')}>
@@ -326,10 +390,7 @@ export function AdminControlPanel({ tournament, initialState, blinds: initialBli
 
       {/* Blind Structure Editor */}
       <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-6 space-y-4">
-        <button
-          className="w-full flex items-center justify-between"
-          onClick={() => setShowBlindEditor((v) => !v)}
-        >
+        <button className="w-full flex items-center justify-between" onClick={() => setShowBlindEditor((v) => !v)}>
           <h2 className="text-sm uppercase tracking-widest text-gray-500">Blind Structure</h2>
           {showBlindEditor ? <ChevronUp className="h-4 w-4 text-gray-400" /> : <ChevronDown className="h-4 w-4 text-gray-400" />}
         </button>
@@ -349,78 +410,113 @@ export function AdminControlPanel({ tournament, initialState, blinds: initialBli
       </div>
 
       {/* Live Stats */}
-      <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-6 space-y-4">
+      <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-6 space-y-5">
         <h2 className="text-sm uppercase tracking-widest text-gray-500">Live Stats</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="space-y-1.5">
-            <Label className="text-gray-500 text-xs uppercase tracking-widest flex items-center gap-1.5"><Users className="h-3 w-3" /> Players Remaining</Label>
-            <div className="flex gap-2">
-              <Input type="number" min="0" value={playersInput} onChange={(e) => setPlayersInput(e.target.value)} className="bg-white border-gray-300 text-gray-900" />
-              <Button variant="outline" size="sm" className="border-gray-300 text-gray-700 hover:bg-gray-100 shrink-0" onClick={() => handleStatUpdate('players_remaining', playersInput)} disabled={isLoading('players_remaining')}>Save</Button>
-            </div>
+
+        {/* Stat tiles — read-only by default with +/- and edit button */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Players Remaining */}
+          <StatTile
+            label="Players Remaining"
+            value={state.players_remaining}
+            isEditing={editField === 'players_remaining'}
+            editValue={editValue}
+            onEditValue={setEditValue}
+            onStartEdit={() => { setEditField('players_remaining'); setEditValue(String(state.players_remaining)) }}
+            onCancelEdit={() => setEditField(null)}
+            onSaveEdit={handleSaveEdit}
+            onDecrement={() => handleQuickAdjust('players_remaining', -1)}
+            onIncrement={() => handleQuickAdjust('players_remaining', +1)}
+            loading={!!loading}
+          />
+
+          {/* Total Entries */}
+          <StatTile
+            label="Total Entries"
+            sublabel="incl. re-buys"
+            value={state.total_entries}
+            isEditing={editField === 'total_entries'}
+            editValue={editValue}
+            onEditValue={setEditValue}
+            onStartEdit={() => { setEditField('total_entries'); setEditValue(String(state.total_entries)) }}
+            onCancelEdit={() => setEditField(null)}
+            onSaveEdit={handleSaveEdit}
+            onDecrement={() => handleQuickAdjust('total_entries', -1)}
+            onIncrement={() => handleQuickAdjust('total_entries', +1)}
+            incrementLabel="Add walk-in"
+            decrementLabel="Remove entry"
+            loading={!!loading}
+          />
+
+          {/* Total Chips — read-only calculated */}
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 flex flex-col gap-1">
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400">Total Chips</p>
+            <p className="text-3xl font-bold text-gray-900 tabular-nums font-mono leading-none">
+              {formatChips(totalChips)}
+            </p>
+            <p className="text-[10px] text-gray-400 mt-1 leading-tight">
+              {onTimeEntries} on-time × {formatChips(ON_TIME_STACK)}<br />
+              {lateEntries} late × {formatChips(LATE_STACK)}<br />
+              {rebuys} rebuy{rebuys !== 1 ? 's' : ''} × {formatChips(REBUY_STACK)}
+            </p>
           </div>
-          <div className="space-y-1.5">
-            <Label className="text-gray-500 text-xs uppercase tracking-widest flex items-center gap-1.5"><Layers className="h-3 w-3" /> Total Chips</Label>
-            <div className="flex gap-2">
-              <Input type="number" min="0" value={chipsInput} onChange={(e) => setChipsInput(e.target.value)} className="bg-white border-gray-300 text-gray-900" />
-              <Button variant="outline" size="sm" className="border-gray-300 text-gray-700 hover:bg-gray-100 shrink-0" onClick={() => handleStatUpdate('total_chips', chipsInput)} disabled={isLoading('total_chips')}>Save</Button>
-            </div>
-          </div>
-          <div className="space-y-1.5">
-            <Label className="text-gray-500 text-xs uppercase tracking-widest flex items-center gap-1.5"><Hash className="h-3 w-3" /> Total Entries</Label>
-            <div className="flex gap-2">
-              <Input type="number" min="0" value={entriesInput} onChange={(e) => setEntriesInput(e.target.value)} className="bg-white border-gray-300 text-gray-900" />
-              <Button variant="outline" size="sm" className="border-gray-300 text-gray-700 hover:bg-gray-100 shrink-0" onClick={() => handleStatUpdate('total_entries', entriesInput)} disabled={isLoading('total_entries')}>Save</Button>
-            </div>
+        </div>
+
+        {/* Late Entries + Average Stack */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {/* Late Entries */}
+          <StatTile
+            label="Late Entries"
+            sublabel="arrived after 6:30pm · 25K start"
+            value={lateEntries}
+            isEditing={editField === 'late_entries'}
+            editValue={editValue}
+            onEditValue={setEditValue}
+            onStartEdit={() => { setEditField('late_entries'); setEditValue(String(lateEntries)) }}
+            onCancelEdit={() => setEditField(null)}
+            onSaveEdit={handleSaveEdit}
+            onDecrement={() => handleQuickAdjust('late_entries', -1)}
+            onIncrement={() => handleQuickAdjust('late_entries', +1)}
+            loading={!!loading}
+          />
+
+          {/* Average Stack — read-only calculated */}
+          <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 flex flex-col gap-1">
+            <p className="text-[10px] font-semibold uppercase tracking-widest text-blue-500">Average Stack</p>
+            <p className="text-3xl font-bold text-blue-700 tabular-nums font-mono leading-none">
+              {avgStack > 0 ? formatChips(avgStack) : '—'}
+            </p>
+            <p className="text-[10px] text-blue-500 mt-1">
+              {formatChips(totalChips)} ÷ {state.players_remaining} players
+            </p>
           </div>
         </div>
       </div>
 
       {/* Prize Breakdown */}
       <div className="rounded-xl border border-gray-200 bg-white shadow-sm p-6 space-y-4">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm uppercase tracking-widest text-gray-500 flex items-center gap-2">
-            <Trophy className="h-3.5 w-3.5" /> Prize Breakdown
-          </h2>
-        </div>
+        <h2 className="text-sm uppercase tracking-widest text-gray-500 flex items-center gap-2">
+          <Trophy className="h-3.5 w-3.5" /> Prize Breakdown
+        </h2>
 
-        {/* Auto-calculated prize pool display */}
         <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-3">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <p className="text-xs text-emerald-700 font-medium uppercase tracking-widest">Current Prize Pool</p>
-              <p className="text-2xl font-bold text-emerald-700 mt-0.5">
-                {autoPrizePool != null && autoPrizePool > 0 ? `£${autoPrizePool.toFixed(2)}` : '£0'}
-              </p>
-              <p className="text-[11px] text-emerald-600 mt-0.5">
-                {state.total_entries} entries × £{tournament.buy_in.toFixed(2)} buy-in · updates on each re-buy
-              </p>
-            </div>
-          </div>
+          <p className="text-xs text-emerald-700 font-medium uppercase tracking-widest">Current Prize Pool</p>
+          <p className="text-2xl font-bold text-emerald-700 mt-0.5">
+            {autoPrizePool != null && autoPrizePool > 0 ? `£${autoPrizePool.toFixed(2)}` : '£0'}
+          </p>
+          <p className="text-[11px] text-emerald-600 mt-0.5">
+            {state.total_entries} entries × £{tournament.buy_in.toFixed(2)} buy-in · updates on each re-buy
+          </p>
         </div>
 
-        {/* Manual prize pool override */}
         <div className="space-y-1.5">
           <Label className="text-gray-500 text-xs uppercase tracking-widest">Override Prize Pool (if needed)</Label>
           <div className="flex gap-2">
             <div className="relative flex-1">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">£</span>
-              <Input
-                type="number"
-                min="0"
-                step="0.01"
-                value={prizePoolOverride}
-                onChange={(e) => setPrizePoolOverride(e.target.value)}
-                placeholder={autoPrizePool != null ? autoPrizePool.toFixed(2) : '0.00'}
-                className="pl-7 bg-white border-gray-300 text-gray-900"
-              />
+              <Input type="number" min="0" step="0.01" value={prizePoolOverride} onChange={(e) => setPrizePoolOverride(e.target.value)} placeholder={autoPrizePool != null ? autoPrizePool.toFixed(2) : '0.00'} className="pl-7 bg-white border-gray-300 text-gray-900" />
             </div>
-            <Button
-              variant="outline"
-              className="border-gray-300 text-gray-700 hover:bg-gray-100 shrink-0"
-              onClick={handleOverridePrizePool}
-              disabled={isLoading('prize_pool_override') || prizePoolOverride === ''}
-            >
+            <Button variant="outline" className="border-gray-300 text-gray-700 hover:bg-gray-100 shrink-0" onClick={handleOverridePrizePool} disabled={isLoading('prize_pool_override') || prizePoolOverride === ''}>
               {isLoading('prize_pool_override') ? 'Saving…' : 'Override'}
             </Button>
           </div>
@@ -429,18 +525,9 @@ export function AdminControlPanel({ tournament, initialState, blinds: initialBli
         <div className="border-t border-gray-100 pt-3 space-y-3">
           <div className="flex items-center justify-between">
             <Label className="text-gray-500 text-xs uppercase tracking-widest">Places Paid</Label>
-            {totalPrize > 0 && (
-              <span className="text-xs font-semibold text-emerald-600">£{totalPrize.toFixed(2)} per-place sum</span>
-            )}
+            {totalPrize > 0 && <span className="text-xs font-semibold text-emerald-600">£{totalPrize.toFixed(2)} per-place sum</span>}
           </div>
-          <Input
-            type="number"
-            min="1"
-            max="10"
-            value={placesPaid}
-            onChange={(e) => adjustPlacesPaid(parseInt(e.target.value, 10) || 1)}
-            className="bg-white border-gray-300 text-gray-900 max-w-[100px]"
-          />
+          <Input type="number" min="1" max="10" value={placesPaid} onChange={(e) => adjustPlacesPaid(parseInt(e.target.value, 10) || 1)} className="bg-white border-gray-300 text-gray-900 max-w-[100px]" />
         </div>
 
         <div className="space-y-2">
@@ -451,27 +538,12 @@ export function AdminControlPanel({ tournament, initialState, blinds: initialBli
               </span>
               <div className="relative flex-1 max-w-[160px]">
                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-sm">£</span>
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={amount || ''}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value) || 0
-                    setPrizeAmounts((prev) => { const n = [...prev]; n[i] = v; return n })
-                  }}
-                  placeholder="0.00"
-                  className="pl-7 bg-white border-gray-300 text-gray-900"
-                />
+                <Input type="number" min="0" step="0.01" value={amount || ''} onChange={(e) => { const v = parseFloat(e.target.value) || 0; setPrizeAmounts((prev) => { const n = [...prev]; n[i] = v; return n }) }} placeholder="0.00" className="pl-7 bg-white border-gray-300 text-gray-900" />
               </div>
             </div>
           ))}
         </div>
-        <Button
-          className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-2"
-          onClick={handleSavePrizes}
-          disabled={isLoading('prizes')}
-        >
+        <Button className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold gap-2" onClick={handleSavePrizes} disabled={isLoading('prizes')}>
           <Trophy className="h-4 w-4" />
           {isLoading('prizes') ? 'Saving…' : 'Save & Push to Projector'}
         </Button>
@@ -504,13 +576,7 @@ export function AdminControlPanel({ tournament, initialState, blinds: initialBli
                     <p className="text-sm font-medium text-gray-900 truncate">{displayName}</p>
                     <p className="text-xs text-gray-500">@{p.username}</p>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="border-purple-300 text-purple-700 hover:bg-purple-50 gap-1.5 text-xs h-7 px-2.5 shrink-0"
-                    onClick={() => handleAddRebuy(p)}
-                    disabled={isProcessing || !!rebuyingId}
-                  >
+                  <Button size="sm" variant="outline" className="border-purple-300 text-purple-700 hover:bg-purple-50 gap-1.5 text-xs h-7 px-2.5 shrink-0" onClick={() => handleAddRebuy(p)} disabled={isProcessing || !!rebuyingId}>
                     <RefreshCw className={`h-3 w-3 ${isProcessing ? 'animate-spin' : ''}`} />
                     Re-buy
                   </Button>
@@ -520,6 +586,103 @@ export function AdminControlPanel({ tournament, initialState, blinds: initialBli
           </div>
         )}
       </div>
+    </div>
+  )
+}
+
+// ─── Stat tile sub-component ───────────────────────────────────────────────
+
+interface StatTileProps {
+  label: string
+  sublabel?: string
+  value: number
+  isEditing: boolean
+  editValue: string
+  onEditValue: (v: string) => void
+  onStartEdit: () => void
+  onCancelEdit: () => void
+  onSaveEdit: () => void
+  onDecrement: () => void
+  onIncrement: () => void
+  incrementLabel?: string
+  decrementLabel?: string
+  loading: boolean
+}
+
+function StatTile({
+  label, sublabel, value,
+  isEditing, editValue, onEditValue,
+  onStartEdit, onCancelEdit, onSaveEdit,
+  onDecrement, onIncrement,
+  loading,
+}: StatTileProps) {
+  return (
+    <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 flex flex-col gap-2">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400">{label}</p>
+          {sublabel && <p className="text-[10px] text-gray-400">{sublabel}</p>}
+        </div>
+        {!isEditing && (
+          <button
+            onClick={onStartEdit}
+            className="flex items-center justify-center h-6 w-6 rounded text-gray-400 hover:text-gray-700 hover:bg-gray-200 transition-colors shrink-0"
+            title={`Edit ${label}`}
+          >
+            <Pencil className="h-3 w-3" />
+          </button>
+        )}
+      </div>
+
+      {isEditing ? (
+        <div className="flex items-center gap-1.5 mt-1">
+          <Input
+            type="number"
+            min="0"
+            value={editValue}
+            onChange={(e) => onEditValue(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') onSaveEdit(); if (e.key === 'Escape') onCancelEdit() }}
+            className="bg-white border-gray-300 text-gray-900 h-8 text-sm"
+            autoFocus
+          />
+          <button
+            onClick={onSaveEdit}
+            className="flex items-center justify-center h-8 w-8 rounded bg-blue-600 hover:bg-blue-700 text-white transition-colors shrink-0"
+          >
+            <Check className="h-4 w-4" />
+          </button>
+          <button
+            onClick={onCancelEdit}
+            className="flex items-center justify-center h-8 w-8 rounded border border-gray-300 text-gray-500 hover:bg-gray-100 transition-colors shrink-0"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-3xl font-bold text-gray-900 tabular-nums font-mono leading-none">
+            {value.toLocaleString()}
+          </span>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={onDecrement}
+              disabled={loading || value <= 0}
+              className="flex items-center justify-center h-8 w-8 rounded-lg border border-gray-300 bg-white text-gray-600 hover:bg-red-50 hover:border-red-300 hover:text-red-600 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              title="Decrease"
+            >
+              <Minus className="h-4 w-4" />
+            </button>
+            <button
+              onClick={onIncrement}
+              disabled={loading}
+              className="flex items-center justify-center h-8 w-8 rounded-lg border border-gray-300 bg-white text-gray-600 hover:bg-green-50 hover:border-green-300 hover:text-green-600 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+              title="Increase"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

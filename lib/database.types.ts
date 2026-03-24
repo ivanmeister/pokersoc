@@ -175,6 +175,7 @@ export interface Database {
           total_entries: number
           total_chips: number
           rebuys: number
+          late_entries: number
           updated_at: string
         }
         Insert: {
@@ -189,6 +190,7 @@ export interface Database {
           total_entries?: number
           total_chips?: number
           rebuys?: number
+          late_entries?: number
         }
         Update: {
           current_level?: number
@@ -200,6 +202,7 @@ export interface Database {
           total_entries?: number
           total_chips?: number
           rebuys?: number
+          late_entries?: number
           updated_at?: string
         }
       }

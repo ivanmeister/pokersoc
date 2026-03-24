@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 
-type Action = 'pause' | 'resume' | 'next_level' | 'prev_level' | 'add_time' | 'sub_time' | 'set_time' | 'add_rebuy'
+type Action = 'pause' | 'resume' | 'next_level' | 'prev_level' | 'add_time' | 'sub_time' | 'set_time' | 'add_rebuy' | 'reset_level'
 
 async function getAdminUser(supabase: Awaited<ReturnType<typeof createClient>>) {
   const {
@@ -251,17 +251,29 @@ export async function PATCH(request: NextRequest) {
           const newRebuys = currentRebuys + 1
           const playerCount = regCount ?? 0
           const buyIn = (tournamentData as { buy_in: number } | null)?.buy_in ?? 0
+          const lateEntries = (currentState as Record<string, unknown>).late_entries as number ?? 0
+          const newTotalEntries = playerCount + newRebuys
+          const onTimeEntries = Math.max(0, newTotalEntries - newRebuys - lateEntries)
 
           updates.rebuys = newRebuys
-          updates.total_entries = playerCount + newRebuys
+          updates.total_entries = newTotalEntries
+          updates.total_chips = (onTimeEntries * 27500) + (lateEntries * 25000) + (newRebuys * 25000)
 
           // Auto-update tournament prize pool
           if (buyIn > 0) {
             await supabase
               .from('tournaments')
-              .update({ prize_pool: (playerCount + newRebuys) * buyIn, updated_at: nowISO })
+              .update({ prize_pool: newTotalEntries * buyIn, updated_at: nowISO })
               .eq('id', tournament_id)
           }
+          break
+        }
+
+        case 'reset_level': {
+          updates.level_started_at = nowISO
+          updates.is_paused = false
+          updates.paused_at = null
+          updates.remaining_seconds = null
           break
         }
 
@@ -271,7 +283,7 @@ export async function PATCH(request: NextRequest) {
     }
 
     // Direct stat updates
-    const allowedStatFields = ['players_remaining', 'total_entries', 'total_chips'] as const
+    const allowedStatFields = ['players_remaining', 'total_entries', 'total_chips', 'late_entries'] as const
     for (const field of allowedStatFields) {
       if (field in statFields) {
         const val = Number(statFields[field])
