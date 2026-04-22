@@ -1,127 +1,94 @@
-# PokerSoc — University Poker Society Management App
+# PokerSoc - University Poker Society Management Platform
 
-A full-stack web application for managing a university poker society. Built with Next.js 16, Supabase, and Tailwind CSS.
+PokerSoc is a full-stack web application designed to manage university poker societies.  
+It provides tools for organizing tournaments, tracking player performance, and promoting community engagement through social features and live tournament displays.
 
-## Features
+# Overview
 
-- **Social Feed** — Post updates, react with emojis, comment on posts
-- **Tournament Management** — Create, schedule, and manage poker tournaments
-- **Live Tournament Display** — Projector-ready clock with blind levels, player count, average stack
-- **Admin Control Panel** — Real-time blind level control, pause/resume clock
-- **Leaderboard** — Live player rankings with points, wins, and streaks
-- **Player Profiles** — Loyalty streaks for consecutive event attendance
-- **Two User Roles** — Admins and Society Members
+PokerSoc combines all aspects of a university poker society into a single platform.  
+From tournament scheduling and live clock displays to player leaderboards and social feed, the system supports both administrators and members updates in real time.
 
-## Tech Stack
+The platform is designed with:
 
-- **Next.js 16** (App Router, Server Components)
-- **TypeScript**
-- **Tailwind CSS** + shadcn/ui
-- **Supabase** — PostgreSQL, Auth, Row Level Security, Realtime
+- Real-time updates
+- Role-based access control
+- Tournament-focused workflows
+- Community engagement tools
+- UI for both desktop, mobile and projector displays
 
-## Getting Started
+# Core Features
 
-### 1. Create a Supabase project
+## Social Feed
 
-Go to [supabase.com](https://supabase.com) and create a new project.
+A built-in community feed allows society members to stay connected.
 
-### 2. Set up the database
+- Create posts and share updates
+- React to posts using emojis
+- Comment on discussions
+- Keep members informed about announcements and events
 
-In your Supabase project dashboard, go to **SQL Editor** and run the contents of `supabase/schema.sql`. This creates all tables, RLS policies, triggers, and functions.
+## Tournament Management
 
-### 3. Enable Realtime
+Admins can create and manage poker tournaments from a centralized dashboard.
 
-In Supabase dashboard → **Database** → **Replication** → enable the `live_tournament_state` table for Realtime.
+- Create tournaments with scheduling
+- Configure blind structures
+- Register participants
+- Track tournament progress
+- Record final results
 
-### 4. Configure environment variables
+## Live Tournament Display
 
-Edit `.env.local` and fill in your Supabase credentials:
+A dedicated projector-ready view designed for live events.
 
-```bash
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
-```
+- Real-time tournament clock
+- Blind level progression display
+- Player count tracking
+- Average stack calculation
+- Clean fullscreen UI optimized for visibility
 
-Find these in Supabase → **Project Settings** → **API**.
+## Admin Control Panel
 
-### 5. Install and run
+Provides full control during live tournaments.
 
-```bash
-npm install
-npm run dev
-```
+- Start and stop tournaments
+- Pause and resume the clock
+- Advance blind levels
+- Adjust tournament state in real time
+- Manage tournament structures
 
-Open [http://localhost:3000](http://localhost:3000).
+## Leaderboard System
 
-### 6. Create your first admin
+Tracks long-term player performance across tournaments.
 
-1. Sign up via `/signup`
-2. In Supabase dashboard → **Table Editor** → `profiles` → find your row → set `role` to `admin`
+- Ranking by points and results
+- Win tracking
+- Performance streak monitoring
+- Persistent player statistics
 
-## Project Structure
+## Player Profiles
 
-```
-app/
-  (app)/              # Authenticated routes
-    feed/             # Social feed
-    tournaments/      # Tournament list + detail pages
-    leaderboard/      # Player rankings
-    profile/          # Player profiles + settings
-    admin/            # Admin dashboard + management
-  live/[id]/          # Projector display (no auth required)
-  login/ signup/      # Auth pages
-  api/                # API routes
+Each member has an individual profile with detailed statistics.
 
-components/
-  feed/               # PostCard, PostComposer, FeedList
-  tournaments/        # TournamentCard, BlindStructureTable, etc.
-  live/               # TournamentClock, BlindDisplay, StatsBar
-  admin/              # AdminControlPanel, BlindLevelEditor, TournamentForm
-  leaderboard/        # LeaderboardTable
-  profile/            # ProfileHeader, StatsGrid, TournamentHistory
-  layout/             # Sidebar, MobileNav
-  auth/               # AuthProvider
+- Tournament history
+- Points accumulation
+- Loyalty streak tracking
+- Personal performance overview
 
-lib/
-  supabase/           # Browser + server Supabase clients
-  database.types.ts   # TypeScript types for all tables
+## Role-Based Access
 
-supabase/
-  schema.sql          # Complete database schema
-```
+### Admins
 
-## All Pages
+- Manage tournaments
+- Control live gameplay
+- Edit blind structures
+- Assign member roles
+- Enter tournament results
 
-| Path | Description | Auth |
-|------|-------------|------|
-| `/feed` | Social feed | Member |
-| `/tournaments` | Upcoming / Live / Completed | Member |
-| `/tournaments/[id]` | Tournament detail, registration, results | Member |
-| `/live/[id]` | **Projector view** — live clock + blinds | Public |
-| `/leaderboard` | Player rankings | Member |
-| `/profile/[username]` | Player profile + loyalty streak | Member |
-| `/admin` | Admin dashboard | Admin |
-| `/admin/tournaments/new` | Create tournament | Admin |
-| `/admin/tournaments/[id]/edit` | Edit tournament | Admin |
-| `/admin/tournaments/[id]/blind-structure` | Manage blind levels | Admin |
-| `/admin/tournaments/[id]/control` | **Live control panel** | Admin |
-| `/admin/tournaments/[id]/results` | Enter final results | Admin |
-| `/admin/members` | Manage member roles | Admin |
+### Members
 
-## Deployment
-
-1. Push to GitHub
-2. Import at [vercel.com](https://vercel.com)
-3. Add the three environment variables in Vercel dashboard
-4. Deploy
-
-## Live Tournament Workflow
-
-1. Admin creates a tournament and sets up the blind structure
-2. On tournament day → `/admin/tournaments/[id]/control` → **Start Tournament**
-3. Open `/live/[id]` on the projector (no login needed)
-4. Admin uses the control panel to pause/resume, advance levels, update chip counts
-5. All changes reflect on the projector in real time via Supabase Realtime
-6. After the tournament → `/admin/tournaments/[id]/results` to enter final positions
-7. Leaderboard and loyalty streaks update automatically
+- View tournaments
+- Participate in events
+- Interact through the feed
+- Track personal statistics
+- View leaderboard standings
